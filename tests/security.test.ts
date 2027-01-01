@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pathSegment, validUuid, validUsername, retryableMethod, RequestGate } from '../src/services/security';
+import { pathSegment, validUuid, validUsername, retryableMethod, RequestGate, safeDisplayRole } from '../src/services/security';
 import { Cache } from '../src/services/cacheService';
 
 test('path segments preserve ordinary names and encode delimiters', () => {
@@ -66,4 +66,24 @@ test('cache evicts oldest and supports replacement', () => {
     assert.equal(cache.get('c'), 4);
     cache.clear();
     assert.equal(cache.get('a'), undefined);
+});
+
+test('same user cannot overlap requests after cooldown expires', () => {
+    let now = 0;
+    const gate = new RequestGate(100, 3, 10, () => now);
+    const release = gate.acquire('a')!;
+    now = 101;
+    assert.equal(gate.acquire('a'), undefined);
+    release();
+    assert.equal(typeof gate.acquire('a'), 'function');
+});
+test('display role selection rejects privileged, managed and ambiguous roles', () => {
+    const role = { id: '1', name: 'Example Staff', managed: false, editable: true, permissions: { bitfield: BigInt(0) } };
+    assert.equal(safeDisplayRole([role], role.name, []), role);
+    assert.equal(safeDisplayRole([], role.name, []), undefined);
+    assert.throws(() => safeDisplayRole([role, {...role, id: '2'}], role.name, []));
+    assert.throws(() => safeDisplayRole([{...role, managed: true}], role.name, []));
+    assert.throws(() => safeDisplayRole([{...role, editable: false}], role.name, []));
+    assert.throws(() => safeDisplayRole([{...role, permissions: {bitfield: BigInt(8)}}], role.name, []));
+    assert.throws(() => safeDisplayRole([role], role.name, ['1']));
 });
