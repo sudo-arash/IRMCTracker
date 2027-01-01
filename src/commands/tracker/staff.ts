@@ -95,7 +95,7 @@ const command: TrackerCommand = {
       const code = staffErrorCode(error);
 
       if (!code || !ERRORS[code]) {
-        console.error(`[staff] /staff ${subcommand} failed:`, error);
+        console.error(`[staff] /staff ${subcommand} failed`);
       }
 
       const embeds = [errorEmbed(ERRORS[code ?? ''] ?? 'انگار یک مشکلی وجود داره. لطفا کمی بعد دوباره امتحان کنید 🥲')];
