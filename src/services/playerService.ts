@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { Cache } from './cacheService';
+import { validUuid, validUsername } from './security';
 
 const playerHttp = axios.create({ timeout: 10_000, maxContentLength: 2 * 1024 * 1024, maxRedirects: 0, headers: { "Accept-Encoding": "gzip" } });
 
@@ -35,7 +36,7 @@ export function skinRenderUrl(uuid: string, part: 'body' | 'head' = 'body'): str
 }
 
 export async function userNameToUUID(userName: string): Promise<string | undefined> {
-    if (!/^[A-Za-z0-9_]{3,16}$/.test(userName)) return undefined;
+    if (!validUsername(userName)) return undefined;
     const cachedUUID = uuidCache.get(userName.toLowerCase());
     if (cachedUUID) return cachedUUID;
 
@@ -51,7 +52,7 @@ export async function userNameToUUID(userName: string): Promise<string | undefin
 }
 
 export async function getMinecraftProfile(uuid: string): Promise<MinecraftProfile | undefined> {
-    if (!/^(?:[a-f0-9]{32}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.test(uuid)) return undefined;
+    if (!validUuid(uuid)) return undefined;
     const cachedProfile = profileCache.get(uuid);
     if (cachedProfile) return cachedProfile;
 
