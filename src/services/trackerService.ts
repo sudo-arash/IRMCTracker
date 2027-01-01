@@ -1,5 +1,6 @@
 import axios, { AxiosError, AxiosRequestConfig, AxiosResponse } from 'axios';
 import axiosRetry from 'axios-retry';
+import { pathSegment, retryableMethod } from './security';
 import { trackerApiUrl, trackerApiKey } from '../config.json';
 
 // Dedicated client for the tracker site. The bot<->site link is shaky, so each
@@ -12,11 +13,6 @@ export const tracker = axios.create({
     headers: { 'Accept-Encoding': 'gzip' },
 });
 
-function pathSegment(value: String): string {
-    const text = String(value);
-    if (!text || text === '.' || text === '..' || /[\\/\u0000-\u001f]/.test(text)) throw new Error('Invalid path segment');
-    return encodeURIComponent(text);
-}
 
 const TRACKER_RETRIES = 5;
 
@@ -25,6 +21,7 @@ axiosRetry(tracker, {
     // Give every attempt a fresh timeout instead of sharing one clock.
     shouldResetTimeout: true,
     retryCondition: (error: AxiosError) => {
+        if (!retryableMethod(error.config?.method)) return false;
         // Timeout or no response at all -> the request likely never landed.
         if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') return true;
         if (axiosRetry.isNetworkError(error)) return true;
@@ -121,7 +118,7 @@ export async function getServers(type?: 'java' | 'bedrock'): Promise<Server[] | 
 
         return serverData;
     } catch (error: any) {
-        console.error('Error fetching servers data:', error.message);
+        console.error('Error fetching servers data:');
         return null;
     }
 }
@@ -145,8 +142,8 @@ export async function getServer(name: String): Promise<Server | null> {
             return null;
         }
 
-        console.error('Error fetching server data:', error.message);
-        throw new TrackerUnavailableError(error.message);
+        console.error('Error fetching server data:');
+        throw new TrackerUnavailableError('Tracker request failed');
     }
 }
 
@@ -160,8 +157,8 @@ export async function getServerCard(name: String): Promise<Buffer> {
 
         return Buffer.from(response.data);
     } catch (error: any) {
-        console.error('Error fetching server card:', error.message);
-        throw new TrackerUnavailableError(error.message);
+        console.error('Error fetching server card:');
+        throw new TrackerUnavailableError('Tracker request failed');
     }
 }
 
@@ -182,7 +179,7 @@ export async function ask(question: String): Promise<string | null> {
 
         return typeof answer === 'string' ? answer : null;
     } catch (error: any) {
-        console.error('Error asking ai:', error.message);
+        console.error('Error asking ai:');
         return null;
     }
 }
@@ -203,7 +200,7 @@ export async function fetchGuildConfigs(): Promise<GuildConfig[] | null> {
 
         return response.data.data;
     } catch (error: any) {
-        console.error('Error fetching guild configs:', error.message);
+        console.error('Error fetching guild configs:');
         return null;
     }
 }
@@ -224,16 +221,15 @@ export async function deleteGuildConfig(guildId: string): Promise<void> {
 
 // Best-effort, it doesn't really matter if this fails
 export async function syncFollow(serverName: string, discordId: string, following: boolean): Promise<number | null> {
-    const url = `/api/servers/${pathSegment(serverName)}/followers/${pathSegment(discordId)}`;
-
     try {
+        const url = `/api/servers/${pathSegment(serverName)}/followers/${pathSegment(discordId)}`;
         const response: AxiosResponse<{ data: { followers: number } }> = following
             ? await tracker.put(url, {}, apiKeyHeader)
             : await tracker.delete(url, apiKeyHeader);
 
         return response.data.data.followers;
     } catch (error: any) {
-        console.error('Error syncing follow:', error.message);
+        console.error('Error syncing follow:');
         return null;
     }
 }
