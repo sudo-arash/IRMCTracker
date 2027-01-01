@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pathSegment, validUuid, validUsername, retryableMethod, RequestGate, safeDisplayRole } from '../src/services/security';
+import { pathSegment, validUuid, validUsername, retryableMethod, RequestGate, safeDisplayRole, isAllowedTrackerUrl } from '../src/services/security';
 import { Cache } from '../src/services/cacheService';
 
 test('path segments preserve ordinary names and encode delimiters', () => {
@@ -86,4 +86,12 @@ test('display role selection rejects privileged, managed and ambiguous roles', (
     assert.throws(() => safeDisplayRole([{...role, editable: false}], role.name, []));
     assert.throws(() => safeDisplayRole([{...role, permissions: {bitfield: BigInt(8)}}], role.name, []));
     assert.throws(() => safeDisplayRole([role], role.name, ['1']));
+});
+
+test('tracker URL allowlist requires exact domain or subdomain', () => {
+    assert.equal(isAllowedTrackerUrl('https://mctracker.ir/path'), true);
+    assert.equal(isAllowedTrackerUrl('https://api.mctracker.ir/'), true);
+    for (const value of ['https://notmctracker.ir', 'https://mctracker.ir.example.com', 'https://mctracker.ir@example.com', 'https://user@mctracker.ir', 'not a URL', 'ftp://mctracker.ir']) {
+        assert.equal(isAllowedTrackerUrl(value), false);
+    }
 });
