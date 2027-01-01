@@ -7,8 +7,18 @@ import { trackerApiUrl, trackerApiKey } from '../config.json';
 export const tracker = axios.create({
     baseURL: trackerApiUrl,
     timeout: 10_000,
+    maxContentLength: 16 * 1024 * 1024,
+    maxRedirects: 0,
     headers: { 'Accept-Encoding': 'gzip' },
 });
+
+function pathSegment(value: String): string {
+    const segment = String(value);
+    if (!segment || segment === '.' || segment === '..' || /[\\/]/.test(segment)) {
+        throw new Error('Invalid API path segment');
+    }
+    return encodeURIComponent(segment);
+}
 
 const TRACKER_RETRIES = 5;
 
@@ -88,8 +98,8 @@ export async function getStats(): Promise<StatsResponse> {
         return response.data.data;
     } catch (error) {
         // Handle any errors (retries already exhausted at this point)
-        console.error('Error fetching stats:', error);
-        throw error;
+        console.error('Error fetching stats:', axios.isAxiosError(error) ? error.code ?? error.response?.status : 'Unexpected error');
+        throw new TrackerUnavailableError('Tracker stats unavailable');
     }
 }
 
@@ -128,7 +138,7 @@ export class TrackerUnavailableError extends Error {
 
 export async function getServer(name: String): Promise<Server | null> {
     try {
-        const response: AxiosResponse<{ data: Server }> = await tracker.get(`/api/servers/${name}`);
+        const response: AxiosResponse<{ data: Server }> = await tracker.get(`/api/servers/${pathSegment(name)}`);
         const serverData: Server = response.data.data;
 
         return serverData;
@@ -144,7 +154,7 @@ export async function getServer(name: String): Promise<Server | null> {
 
 export async function getServerCard(name: String): Promise<Buffer> {
     try {
-        const response: AxiosResponse<ArrayBuffer> = await tracker.get(`/api/servers/${name}/card`, {
+        const response: AxiosResponse<ArrayBuffer> = await tracker.get(`/api/servers/${pathSegment(name)}/card`, {
             headers: { 'x-api-key': trackerApiKey },
             responseType: 'arraybuffer',
             timeout: 30_000,
@@ -201,22 +211,22 @@ export async function fetchGuildConfigs(): Promise<GuildConfig[] | null> {
 }
 
 export async function putGuildConfig(guildId: string, body: Record<string, unknown>): Promise<GuildConfig> {
-    const response: AxiosResponse<{ data: GuildConfig }> = await tracker.put(`/api/guilds/${guildId}`, body, apiKeyHeader);
+    const response: AxiosResponse<{ data: GuildConfig }> = await tracker.put(`/api/guilds/${pathSegment(guildId)}`, body, apiKeyHeader);
 
     return response.data.data;
 }
 
 export async function patchGuildConfig(guildId: string, body: Record<string, unknown>): Promise<void> {
-    await tracker.patch(`/api/guilds/${guildId}`, body, apiKeyHeader);
+    await tracker.patch(`/api/guilds/${pathSegment(guildId)}`, body, apiKeyHeader);
 }
 
 export async function deleteGuildConfig(guildId: string): Promise<void> {
-    await tracker.delete(`/api/guilds/${guildId}`, apiKeyHeader);
+    await tracker.delete(`/api/guilds/${pathSegment(guildId)}`, apiKeyHeader);
 }
 
 // Best-effort, it doesn't really matter if this fails
 export async function syncFollow(serverName: string, discordId: string, following: boolean): Promise<number | null> {
-    const url = `/api/servers/${serverName}/followers/${discordId}`;
+    const url = `/api/servers/${pathSegment(serverName)}/followers/${pathSegment(discordId)}`;
 
     try {
         const response: AxiosResponse<{ data: { followers: number } }> = following
