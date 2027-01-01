@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { Cache } from './cacheService';
 
-axios.defaults.headers.common["Accept-Encoding"] = "gzip";
+const playerHttp = axios.create({ timeout: 10_000, maxContentLength: 2 * 1024 * 1024, maxRedirects: 0, headers: { "Accept-Encoding": "gzip" } });
 
 const uuidCache = new Cache<string>(300); // 5 minutes TTL
 const profileCache = new Cache<MinecraftProfile>(300); // 5 minutes TTL
@@ -35,11 +35,12 @@ export function skinRenderUrl(uuid: string, part: 'body' | 'head' = 'body'): str
 }
 
 export async function userNameToUUID(userName: string): Promise<string | undefined> {
+    if (!/^[A-Za-z0-9_]{3,16}$/.test(userName)) return undefined;
     const cachedUUID = uuidCache.get(userName.toLowerCase());
     if (cachedUUID) return cachedUUID;
 
     try {
-        const response = await axios.get(`https://api.mojang.com/users/profiles/minecraft/${userName}`);
+        const response = await playerHttp.get(`https://api.mojang.com/users/profiles/minecraft/${userName}`);
         const uuid = response.data.id;
         if (uuid) uuidCache.set(userName.toLowerCase(), uuid);
         return uuid;
@@ -50,13 +51,14 @@ export async function userNameToUUID(userName: string): Promise<string | undefin
 }
 
 export async function getMinecraftProfile(uuid: string): Promise<MinecraftProfile | undefined> {
+    if (!/^(?:[a-f0-9]{32}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.test(uuid)) return undefined;
     const cachedProfile = profileCache.get(uuid);
     if (cachedProfile) return cachedProfile;
 
     try {
         const [ashconResponse, mojangResponse] = await Promise.all([
-            axios.get(`https://api.ashcon.app/mojang/v2/user/${uuid}`),
-            axios.get(`https://sessionserver.mojang.com/session/minecraft/profile/${uuid}`)
+            playerHttp.get(`https://api.ashcon.app/mojang/v2/user/${uuid}`),
+            playerHttp.get(`https://sessionserver.mojang.com/session/minecraft/profile/${uuid}`)
         ]);
 
         const ashconData = ashconResponse.data;
