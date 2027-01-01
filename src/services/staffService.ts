@@ -51,12 +51,14 @@ const sharedRoleIds = () => [staffRoles.owner, staffRoles.manager, staffRoles.de
 
 async function ensureStaffRole(guild: Guild, server: SyncState['top'][number]): Promise<void> {
   const color = server.color.toLowerCase();
+  if (!/^#[0-9a-f]{6}$/.test(color)) throw new Error('Invalid staff role color');
+  const colorValue = parseInt(color.slice(1), 16);
   let role = findStaffRole(guild, server.name);
 
   if (!role) {
-    role = await guild.roles.create({ name: staffRoleName(server.name), color, hoist: true, mentionable: false, permissions: [], reason: `Staff role for ${server.name}` });
+    role = await guild.roles.create({ name: staffRoleName(server.name), color: colorValue, hoist: true, mentionable: false, permissions: [], reason: `Staff role for ${server.name}` });
   } else if (role.hexColor !== color || !role.hoist) {
-    role = await role.edit({ color, hoist: true, reason: 'MCTracker staff sync' });
+    role = await role.edit({ color: colorValue, hoist: true, reason: 'MCTracker staff sync' });
   }
 
   const sharedTop = Math.max(0, ...sharedRoleIds().map(id => guild.roles.cache.get(id)?.position ?? 0));
