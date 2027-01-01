@@ -1,4 +1,4 @@
-import { Chart, ArcElement, Legend, Tooltip } from 'chart.js';
+import { Chart, ArcElement, Legend, Tooltip, ChartConfiguration } from 'chart.js';
 import ChartDataLabels from 'chartjs-plugin-datalabels';
 import { ChartJSNodeCanvas } from "chartjs-node-canvas";
 import { getServers } from "./trackerService";
@@ -30,14 +30,16 @@ async function getColorFromFavicon(faviconUrl: string, fallbackIndex: number): P
     if (!faviconUrl) return fallbackColors[fallbackIndex % fallbackColors.length];
     
     try {
-        const response = await fetch(faviconUrl);
+        const url = new URL(faviconUrl);
+        if (url.protocol !== 'https:' || url.username || url.password || !(url.hostname === 'mctracker.ir' || url.hostname.endsWith('.mctracker.ir'))) throw new Error('Untrusted favicon URL');
+        const response = await fetch(url.href, { timeout: 5000, size: 256 * 1024, redirect: 'error' });
         if (!response.ok) throw new Error('Failed to fetch favicon');
         
         const buffer = await response.buffer();
         const color = await getAverageColor(buffer, {algorithm: "dominant", mode: "precision", silent: true, ignoredColor: [[0, 0, 0]]});
         return color.hex;
     } catch (error) {
-        console.error(`Error extracting color from favicon: ${error}`);
+        console.warn('Error extracting favicon color');
         return fallbackColors[fallbackIndex % fallbackColors.length];
     }
 }
@@ -61,7 +63,7 @@ export async function drawPieChart(): Promise<string> {
 
     const totalPlayers = topServers.reduce((sum, s) => sum + s.players.online, 0);
 
-    const configuration = {
+    const configuration: ChartConfiguration<'pie'> = {
         type: 'pie' as const,
         data: {
             labels: topServers.map(s => `${s.name} (${s.players.online} players)`),
