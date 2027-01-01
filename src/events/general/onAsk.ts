@@ -13,11 +13,12 @@ const event: TrackerEvent<Events.MessageCreate> = {
 		if (!aiAnswerEnabled) return;
 
 		if (message.content.length < 5 || message.content.length > 100) {
-			return message.reply({
+			await message.reply({
 				embeds: [
 					new EmbedBuilder().setColor('Red').setTitle('پیامت باید بین ۵ تا ۱۰۰ کاراکتر باشه تا بتونم کمکت کنم 😎')
 				]
 			});
+			return;
 		}
 
 		const release = gate.acquire(message.author.id);
@@ -31,11 +32,12 @@ const event: TrackerEvent<Events.MessageCreate> = {
 		if (typeof answer === 'string') answer = answer.slice(0, 4096) || null;
 
 		if (answer == null) {
-			return message.reply({
+			await message.reply({
 				embeds: [
 					new EmbedBuilder().setColor('Red').setTitle('متاسفانه جوابی ندارم 🥹')
 				]
 			});
+			return;
 		}
 
 		if (answer.length <= 256) {
