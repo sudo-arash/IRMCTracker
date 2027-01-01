@@ -1,4 +1,4 @@
-import { Client, SlashCommandBuilder, ChatInputCommandInteraction, AutocompleteInteraction } from 'discord.js';
+import { Client, SlashCommandBuilder, ChatInputCommandInteraction, AutocompleteInteraction, ClientEvents, Awaitable } from 'discord.js';
 
 declare global {
     interface TrackerJob {
@@ -15,6 +15,6 @@ declare global {
 
     interface TrackerEvent<Event extends keyof ClientEvents> {
         type: Event;
-        execute: (...args: ClientEvents[Event]) => Awaitable<void>,
+        execute: (client: Client, ...args: ClientEvents[Event]) => Awaitable<void>,
     }
 }
