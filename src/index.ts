@@ -20,7 +20,7 @@ console.log('[+] Registering commands completed.');
 
 // Register events
 console.log('[-] Registering events...');
-getEvents().forEach((event: TrackerEvent<any>) => client.on(event.type, (...args) => event.execute(client, ...args)))
+getEvents().forEach((event: TrackerEvent<any>) => client.on(event.type, (...args) => { void Promise.resolve().then(() => event.execute(client, ...args)).catch(() => console.error(`[event] ${event.type} failed`)); }))
 console.log('[+] Registering events completed.');
 
 // Log in to Discord with your client's token
