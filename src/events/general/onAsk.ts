@@ -2,10 +2,8 @@ import { EmbedBuilder, Events, Message } from 'discord.js';
 import { channels, aiAnswerEnabled } from '../../config.json';
 import { ask } from '../../services/trackerService';
 
-const cooldowns = new Map<string, number>();
-const COOLDOWN_MS = 15_000;
-const MAX_CONCURRENT = 3;
-let active = 0;
+import { RequestGate } from '../../services/security';
+const gate = new RequestGate();
 
 const event: TrackerEvent<Events.MessageCreate> = {
 	type: Events.MessageCreate,
@@ -22,18 +20,13 @@ const event: TrackerEvent<Events.MessageCreate> = {
 			});
 		}
 
-		const now = Date.now();
-		for (const [id, expiry] of cooldowns) {
-			if (expiry <= now) cooldowns.delete(id);
-		}
-		if (active >= MAX_CONCURRENT || cooldowns.has(message.author.id) || cooldowns.size >= 10000) return;
-		cooldowns.set(message.author.id, now + COOLDOWN_MS);
-		active++;
+		const release = gate.acquire(message.author.id);
+		if (!release) return;
 		let answer: string | null;
 		try {
 			answer = await ask(message.content);
 		} finally {
-			active--;
+			release();
 		}
 		if (typeof answer === 'string') answer = answer.slice(0, 4096) || null;
 
