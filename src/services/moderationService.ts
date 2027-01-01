@@ -1,15 +1,8 @@
-import { Message, PermissionFlagsBits, TextChannel, ThreadChannel } from 'discord.js';
+import { Message, PermissionFlagsBits } from 'discord.js';
+import { isAllowedTrackerUrl } from './security';
 
 export async function moderateMessage(message: Message): Promise<void> {
     if (message.author.bot || !message.guild) return;
-
-    const channel = message.channel;
-    if (
-        (channel instanceof TextChannel || channel instanceof ThreadChannel) &&
-        channel.name.startsWith('ticket-')
-    ) {
-        return;
-    }
 
     if (message.member?.permissions.has(PermissionFlagsBits.Administrator)) return;
 
@@ -23,13 +16,7 @@ export async function moderateMessage(message: Message): Promise<void> {
 
     const urls = message.content.match(/\bhttps?:\/\/\S+/gi);
     if (urls) {
-        const allLinksAreClean: boolean = urls.every((url: string) => {
-            try {
-                return new URL(url).hostname.endsWith('mctracker.ir');
-            } catch {
-                return true;
-            }
-        });
+        const allLinksAreClean: boolean = urls.every(isAllowedTrackerUrl);
 
         if (!allLinksAreClean) {
             await message.delete();
