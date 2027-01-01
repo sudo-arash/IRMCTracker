@@ -18,3 +18,6 @@ jobs:
       - run: npm test
       - run: cp src/config.example.json src/config.json
       - run: npx tsc --noEmit
+      - name: Audit production dependencies
+        if: always()
+        run: npm audit --omit=dev --audit-level=high
