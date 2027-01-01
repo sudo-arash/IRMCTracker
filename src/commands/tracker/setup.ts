@@ -27,6 +27,9 @@ const command: TrackerCommand = {
 
 	async execute(client, interaction) {
 		if (!interaction.guild) return;
+		if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
+			return await interaction.reply({ embeds: [errorEmbed('شما دسترسی مدیریت سرور را ندارید!')], ephemeral: true });
+		}
 
 		await interaction.deferReply({ ephemeral: true });
 
@@ -40,6 +43,10 @@ const command: TrackerCommand = {
 		}
 
 		const channel = (interaction.options.getChannel('channel') ?? interaction.channel) as TextChannel;
+
+		if (!channel || channel.type !== ChannelType.GuildText || channel.guild.id !== interaction.guild.id) {
+			return await interaction.editReply({ embeds: [errorEmbed('چنل معتبر نیست!')] });
+		}
 
 		const permissions = channel.permissionsFor(client.user!);
 
