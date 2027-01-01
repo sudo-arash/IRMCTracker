@@ -82,3 +82,12 @@ export function shouldModerate(input: ModerationInput, policy: ModerationPolicy 
     const urls = input.content.match(/\bhttps?:\/\/\S+/gi);
     return urls?.some(url => !isAllowedTrackerUrl(url)) ?? false;
 }
+
+export function isAllowedFaviconUrl(value: string): boolean {
+    try {
+        const url = new URL(value);
+        return url.protocol === 'https:' && !url.port && isAllowedTrackerUrl(value);
+    } catch {
+        return false;
+    }
+}
