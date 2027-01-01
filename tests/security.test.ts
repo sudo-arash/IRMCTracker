@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pathSegment, validUuid, validUsername, retryableMethod, RequestGate, safeDisplayRole, isAllowedTrackerUrl } from '../src/services/security';
+import { pathSegment, validUuid, validUsername, retryableMethod, RequestGate, safeDisplayRole, isAllowedTrackerUrl, shouldModerate } from '../src/services/security';
 import { Cache } from '../src/services/cacheService';
 
 test('path segments preserve ordinary names and encode delimiters', () => {
@@ -94,4 +94,47 @@ test('tracker URL allowlist requires exact domain or subdomain', () => {
     for (const value of ['https://notmctracker.ir', 'https://mctracker.ir.example.com', 'https://mctracker.ir@example.com', 'https://user@mctracker.ir', 'not a URL', 'ftp://mctracker.ir']) {
         assert.equal(isAllowedTrackerUrl(value), false);
     }
+});
+
+const ordinaryMessage = { content: 'https://example.org', bot: false, inGuild: true, administrator: false, channelId: 'general' };
+test('moderation blocks external URLs and allows tracker URLs', () => {
+    assert.equal(shouldModerate(ordinaryMessage), true);
+    assert.equal(shouldModerate({...ordinaryMessage, content: 'https://mctracker.ir/news'}), false);
+    assert.equal(shouldModerate({...ordinaryMessage, content: 'hello everyone'}), false);
+});
+test('moderation blocks invites and IPv4 advertisements', () => {
+    for (const content of ['discord.gg/example', 'https://discord.com/invite/example', '192.0.2.1']) {
+        assert.equal(shouldModerate({...ordinaryMessage, content}), true);
+    }
+});
+test('moderation checks every URL in a message', () => {
+    assert.equal(shouldModerate({...ordinaryMessage, content: 'https://mctracker.ir https://example.org'}), true);
+});
+test('moderation exempts administrators, bots and DMs', () => {
+    for (const overrides of [{administrator: true}, {bot: true}, {inGuild: false}]) {
+        assert.equal(shouldModerate({...ordinaryMessage, ...overrides}), false);
+    }
+});
+test('configured ticket channels are exempt', () => {
+    assert.equal(shouldModerate({...ordinaryMessage, channelId: 'ticket1'}, {ticketChannelIds: ['ticket1']}), false);
+    assert.equal(shouldModerate(ordinaryMessage, {ticketChannelIds: ['ticket1']}), true);
+});
+test('configured ticket categories exempt their children', () => {
+    assert.equal(shouldModerate({...ordinaryMessage, categoryId: 'support'}, {ticketCategoryIds: ['support']}), false);
+    assert.equal(shouldModerate({...ordinaryMessage, categoryId: 'other'}, {ticketCategoryIds: ['support']}), true);
+});
+test('threads inherit trusted ticket channel exemption', () => {
+    assert.equal(shouldModerate({...ordinaryMessage, parentChannelId: 'ticket1'}, {ticketChannelIds: ['ticket1']}), false);
+});
+test('channel names alone never exempt moderation', () => {
+    assert.equal(shouldModerate({...ordinaryMessage, channelId: 'ticket-example'}), true);
+});
+test('missing ticket configuration fails closed', () => {
+    assert.equal(shouldModerate(ordinaryMessage, {}), true);
+});
+test('request gate releases capacity after a rejected operation', async () => {
+    const gate = new RequestGate(100, 1);
+    const release = gate.acquire('a')!;
+    await assert.rejects(async () => { try { throw new Error('failure'); } finally { release(); } });
+    assert.equal(typeof gate.acquire('b'), 'function');
 });
