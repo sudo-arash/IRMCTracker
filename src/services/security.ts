@@ -46,3 +46,14 @@ export function safeDisplayRole<T extends { name: string; managed: boolean; edit
     }
     return role;
 }
+
+export function isAllowedTrackerUrl(value: string): boolean {
+    try {
+        const url = new URL(value);
+        return (url.protocol === 'https:' || url.protocol === 'http:') &&
+            !url.username && !url.password &&
+            (url.hostname === 'mctracker.ir' || url.hostname.endsWith('.mctracker.ir'));
+    } catch {
+        return false;
+    }
+}
