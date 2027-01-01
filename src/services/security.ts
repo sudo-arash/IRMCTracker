@@ -19,6 +19,7 @@ export function retryableMethod(method?: string): boolean {
 export class RequestGate {
     private readonly cooldowns = new Map<string, number>();
     private active = 0;
+    private readonly activeUsers = new Set<string>();
     constructor(private readonly cooldownMs = 15000, private readonly maxConcurrent = 3,
         private readonly maxUsers = 10000, private readonly now = Date.now) {}
     acquire(id: string): (() => void) | undefined {
@@ -26,10 +27,22 @@ export class RequestGate {
         for (const [key, expiry] of this.cooldowns) {
             if (expiry <= now) this.cooldowns.delete(key);
         }
-        if (this.active >= this.maxConcurrent || this.cooldowns.has(id) || this.cooldowns.size >= this.maxUsers) return;
+        if (this.active >= this.maxConcurrent || this.activeUsers.has(id) || this.cooldowns.has(id) || this.cooldowns.size >= this.maxUsers) return;
         this.cooldowns.set(id, now + this.cooldownMs);
         this.active++;
+        this.activeUsers.add(id);
         let released = false;
-        return () => { if (!released) { released = true; this.active--; } };
+        return () => { if (!released) { released = true; this.active--; this.activeUsers.delete(id); } };
     }
+}
+
+export function safeDisplayRole<T extends { name: string; managed: boolean; editable: boolean; permissions: { bitfield: bigint }; id: string }>(roles: Iterable<T>, name: string, excluded: readonly string[]): T | undefined {
+    const matches = [...roles].filter(role => role.name === name);
+    if (matches.length === 0) return undefined;
+    if (matches.length !== 1) throw new Error('Ambiguous staff role');
+    const role = matches[0];
+    if (role.managed || !role.editable || role.permissions.bitfield !== BigInt(0) || excluded.includes(role.id)) {
+        throw new Error('Unsafe staff role');
+    }
+    return role;
 }
