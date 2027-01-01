@@ -1,0 +1,69 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { pathSegment, validUuid, validUsername, retryableMethod, RequestGate } from '../src/services/security';
+import { Cache } from '../src/services/cacheService';
+
+test('path segments preserve ordinary names and encode delimiters', () => {
+    assert.equal(pathSegment('My.Server-1'), 'My.Server-1');
+    assert.equal(pathSegment('a?b#c'), 'a%3Fb%23c');
+});
+test('reject ambiguous or invalid path segments', () => {
+    for (const value of ['', '.', '..', 'a/b', 'a\\b', '%2f', 'a\n', 'a\u0000']) {
+        assert.throws(() => pathSegment(value));
+    }
+});
+test('validate Minecraft usernames', () => {
+    assert.equal(validUsername('Player_123'), true);
+    for (const value of ['ab', 'a/b', 'a b', 'a'.repeat(17)]) assert.equal(validUsername(value), false);
+});
+test('validate UUIDs', () => {
+    assert.equal(validUuid('0123456789abcdef0123456789abcdef'), true);
+    assert.equal(validUuid('01234567-89ab-cdef-0123-456789abcdef'), true);
+    assert.equal(validUuid('invalid'), false);
+});
+test('only read methods are retried', () => {
+    for (const method of ['GET', 'head', 'options']) assert.equal(retryableMethod(method), true);
+    for (const method of ['post', 'put', 'patch', 'delete', undefined]) assert.equal(retryableMethod(method), false);
+});
+test('request gate limits concurrency and cooldown', () => {
+    let now = 0;
+    const gate = new RequestGate(100, 1, 3, () => now);
+    const release = gate.acquire('a')!;
+    assert.equal(typeof release, 'function');
+    assert.equal(gate.acquire('b'), undefined);
+    release();
+    release();
+    assert.equal(gate.acquire('a'), undefined);
+    now = 100;
+    assert.equal(typeof gate.acquire('a'), 'function');
+    assert.equal(gate.acquire('b'), undefined);
+});
+test('request gate bounds remembered users', () => {
+    let now = 0;
+    const gate = new RequestGate(100, 2, 1, () => now);
+    gate.acquire('a')!();
+    assert.equal(gate.acquire('b'), undefined);
+    now = 100;
+    assert.equal(typeof gate.acquire('b'), 'function');
+});
+test('cache expires entries at TTL boundary', () => {
+    let now = 0;
+    const cache = new Cache<number>(1, 2, () => now);
+    cache.set('a', 1);
+    now = 999;
+    assert.equal(cache.get('a'), 1);
+    now = 1000;
+    assert.equal(cache.get('a'), undefined);
+});
+test('cache evicts oldest and supports replacement', () => {
+    const cache = new Cache<number>(60, 2);
+    cache.set('a', 1);
+    cache.set('b', 2);
+    cache.set('a', 3);
+    cache.set('c', 4);
+    assert.equal(cache.get('b'), undefined);
+    assert.equal(cache.get('a'), 3);
+    assert.equal(cache.get('c'), 4);
+    cache.clear();
+    assert.equal(cache.get('a'), undefined);
+});
