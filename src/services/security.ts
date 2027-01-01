@@ -57,3 +57,28 @@ export function isAllowedTrackerUrl(value: string): boolean {
         return false;
     }
 }
+
+export interface ModerationPolicy {
+    ticketChannelIds?: readonly string[];
+    ticketCategoryIds?: readonly string[];
+}
+export interface ModerationInput {
+    content: string;
+    bot: boolean;
+    inGuild: boolean;
+    administrator: boolean;
+    channelId: string;
+    categoryId?: string | null;
+    parentChannelId?: string | null;
+}
+export function shouldModerate(input: ModerationInput, policy: ModerationPolicy = {}): boolean {
+    if (input.bot || !input.inGuild || input.administrator) return false;
+    if (policy.ticketChannelIds?.includes(input.channelId) ||
+        (input.parentChannelId && policy.ticketChannelIds?.includes(input.parentChannelId)) ||
+        (input.categoryId && policy.ticketCategoryIds?.includes(input.categoryId))) return false;
+    const inviteRegex = /(?:https?:\/\/)?(?:www\.)?discord(?:\.gg|\.io|\.me|\.li|\.com|\.net)\/[^\s]+/i;
+    const ipRegex = /\b(?:\d{1,3}\.){3}\d{1,3}\b/;
+    if (inviteRegex.test(input.content) || ipRegex.test(input.content)) return true;
+    const urls = input.content.match(/\bhttps?:\/\/\S+/gi);
+    return urls?.some(url => !isAllowedTrackerUrl(url)) ?? false;
+}
