@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pathSegment, validUuid, validUsername, retryableMethod, RequestGate, safeDisplayRole, isAllowedTrackerUrl, shouldModerate } from '../src/services/security';
+import { pathSegment, validUuid, validUsername, retryableMethod, RequestGate, safeDisplayRole, isAllowedTrackerUrl, shouldModerate, isAllowedFaviconUrl } from '../src/services/security';
 import { Cache } from '../src/services/cacheService';
 
 test('path segments preserve ordinary names and encode delimiters', () => {
@@ -137,4 +137,15 @@ test('request gate releases capacity after a rejected operation', async () => {
     const release = gate.acquire('a')!;
     await assert.rejects(async () => { try { throw new Error('failure'); } finally { release(); } });
     assert.equal(typeof gate.acquire('b'), 'function');
+});
+
+test('favicon policy accepts trusted HTTPS origins', () => {
+    assert.equal(isAllowedFaviconUrl('https://mctracker.ir/icon.png'), true);
+    assert.equal(isAllowedFaviconUrl('https://cdn.mctracker.ir/icon.png'), true);
+});
+test('favicon policy rejects insecure schemes and nonstandard ports', () => {
+    for (const url of ['http://mctracker.ir/icon.png', 'https://mctracker.ir:8443/icon.png', 'file:///tmp/icon.png', 'invalid']) assert.equal(isAllowedFaviconUrl(url), false);
+});
+test('favicon policy rejects untrusted hosts and credentials', () => {
+    for (const url of ['https://example.org/icon.png', 'https://127.0.0.1/icon.png', 'https://user@mctracker.ir/icon.png', 'https://notmctracker.ir/icon.png']) assert.equal(isAllowedFaviconUrl(url), false);
 });
