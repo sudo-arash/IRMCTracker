@@ -8,7 +8,7 @@ const job: TrackerJob = {
     try {
       await syncStaffRoles(client);
     } catch (error) {
-      console.error('[staff] Daily role sync failed:', error);
+      console.error('[staff] Daily role sync failed');
     }
   },
 };

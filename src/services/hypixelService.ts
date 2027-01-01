@@ -1,6 +1,8 @@
 import axios from 'axios';
 import { hypixelApiKey } from '../config.json';
 import { Cache } from './cacheService';
+import { validUuid } from './security';
+const http = axios.create({ timeout: 10000, maxContentLength: 8 * 1024 * 1024, maxRedirects: 0 });
 
 const hypixelCache = new Cache<HypixelProfile>(60);
 
@@ -43,15 +45,16 @@ export interface HypixelProfile {
 }
 
 export async function getHypixelProfile(uuid: string): Promise<HypixelProfile | undefined> {
+    if (!validUuid(uuid)) return undefined;
     const cachedProfile = hypixelCache.get(uuid);
     if (cachedProfile) return cachedProfile;
 
     try {
         const [playerRes, statusRes] = await Promise.all([
-            axios.get(`https://api.hypixel.net/player?uuid=${uuid}`, {
+            http.get(`https://api.hypixel.net/player?uuid=${uuid}`, {
                 headers: { 'API-Key': hypixelApiKey }
             }),
-            axios.get(`https://api.hypixel.net/status?uuid=${uuid}`, {
+            http.get(`https://api.hypixel.net/status?uuid=${uuid}`, {
                 headers: { 'API-Key': hypixelApiKey }
             })
         ]);
@@ -99,7 +102,7 @@ export async function getHypixelProfile(uuid: string): Promise<HypixelProfile | 
         }
         return stats;
     } catch (error: any) {
-        console.warn('Error fetching Hypixel data:', error.message);
+        console.warn('Error fetching Hypixel data');
         return undefined;
     }
 }

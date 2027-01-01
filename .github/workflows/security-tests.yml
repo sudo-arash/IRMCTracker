@@ -1,0 +1,23 @@
+name: Security regression tests
+on:
+  pull_request:
+  push:
+    branches: ['security/**']
+permissions:
+  contents: read
+jobs:
+  security-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm test
+      - run: cp src/config.example.json src/config.json
+      - run: npx tsc --noEmit
+      - name: Audit production dependencies
+        if: always()
+        run: npm audit --omit=dev --audit-level=high

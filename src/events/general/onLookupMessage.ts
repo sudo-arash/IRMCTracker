@@ -5,6 +5,9 @@ import { getHypixelProfile } from '../../services/hypixelService';
 import { getServer, getServerCard, TrackerUnavailableError } from '../../services/trackerService';
 import { getProfileMessage, getServerCardMessage, getServerUnavailableMessage, getSkinMessage } from '../../services/messagingService';
 
+import { RequestGate } from '../../services/security';
+const lookupGate = new RequestGate(3000, 8);
+
 export const usernameRegex = /^[A-Za-z0-9_]{3,16}$/;
 const serverNameRegex = /^[A-Za-z0-9_.-]{3,32}$/;
 
@@ -54,9 +57,14 @@ const event: TrackerEvent<Events.MessageCreate> = {
         const lookup = lookups[message.channel.id];
         if (!lookup) return;
 
-        const reply = await lookup(message.content.trim());
-
-        if (reply) await message.reply(reply as MessageCreateOptions);
+        const release = lookupGate.acquire(message.author.id);
+        if (!release) return;
+        try {
+            const reply = await lookup(message.content.trim());
+            if (reply) await message.reply({ ...reply as MessageCreateOptions, allowedMentions: { parse: [], repliedUser: false } });
+        } finally {
+            release();
+        }
     },
 };
 

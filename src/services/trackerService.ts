@@ -1,5 +1,6 @@
 import axios, { AxiosError, AxiosRequestConfig, AxiosResponse } from 'axios';
 import axiosRetry from 'axios-retry';
+import { pathSegment, retryableMethod } from './security';
 import { trackerApiUrl, trackerApiKey } from '../config.json';
 
 // Dedicated client for the tracker site. The bot<->site link is shaky, so each
@@ -7,8 +8,11 @@ import { trackerApiUrl, trackerApiKey } from '../config.json';
 export const tracker = axios.create({
     baseURL: trackerApiUrl,
     timeout: 10_000,
+    maxContentLength: 16 * 1024 * 1024,
+    maxRedirects: 0,
     headers: { 'Accept-Encoding': 'gzip' },
 });
+
 
 const TRACKER_RETRIES = 5;
 
@@ -17,6 +21,7 @@ axiosRetry(tracker, {
     // Give every attempt a fresh timeout instead of sharing one clock.
     shouldResetTimeout: true,
     retryCondition: (error: AxiosError) => {
+        if (!retryableMethod(error.config?.method)) return false;
         // Timeout or no response at all -> the request likely never landed.
         if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') return true;
         if (axiosRetry.isNetworkError(error)) return true;
@@ -29,7 +34,7 @@ axiosRetry(tracker, {
     },
     onRetry: (retryCount: number, error: AxiosError, requestConfig: AxiosRequestConfig) => {
         const target = `${requestConfig.method?.toUpperCase()} ${requestConfig.url}`;
-        const cause = error.code ?? error.response?.status ?? error.message;
+        const cause = error.code ?? error.response?.status ?? 'unknown';
         console.warn(`[tracker] retry ${retryCount}/${TRACKER_RETRIES} for ${target} - ${cause}`);
     },
 });
@@ -88,7 +93,7 @@ export async function getStats(): Promise<StatsResponse> {
         return response.data.data;
     } catch (error) {
         // Handle any errors (retries already exhausted at this point)
-        console.error('Error fetching stats:', error);
+        console.error('Error fetching stats');
         throw error;
     }
 }
@@ -113,7 +118,7 @@ export async function getServers(type?: 'java' | 'bedrock'): Promise<Server[] | 
 
         return serverData;
     } catch (error: any) {
-        console.error('Error fetching servers data:', error.message);
+        console.error('Error fetching servers data:');
         return null;
     }
 }
@@ -128,7 +133,7 @@ export class TrackerUnavailableError extends Error {
 
 export async function getServer(name: String): Promise<Server | null> {
     try {
-        const response: AxiosResponse<{ data: Server }> = await tracker.get(`/api/servers/${name}`);
+        const response: AxiosResponse<{ data: Server }> = await tracker.get(`/api/servers/${pathSegment(name)}`);
         const serverData: Server = response.data.data;
 
         return serverData;
@@ -137,14 +142,14 @@ export async function getServer(name: String): Promise<Server | null> {
             return null;
         }
 
-        console.error('Error fetching server data:', error.message);
-        throw new TrackerUnavailableError(error.message);
+        console.error('Error fetching server data:');
+        throw new TrackerUnavailableError('Tracker request failed');
     }
 }
 
 export async function getServerCard(name: String): Promise<Buffer> {
     try {
-        const response: AxiosResponse<ArrayBuffer> = await tracker.get(`/api/servers/${name}/card`, {
+        const response: AxiosResponse<ArrayBuffer> = await tracker.get(`/api/servers/${pathSegment(name)}/card`, {
             headers: { 'x-api-key': trackerApiKey },
             responseType: 'arraybuffer',
             timeout: 30_000,
@@ -152,8 +157,8 @@ export async function getServerCard(name: String): Promise<Buffer> {
 
         return Buffer.from(response.data);
     } catch (error: any) {
-        console.error('Error fetching server card:', error.message);
-        throw new TrackerUnavailableError(error.message);
+        console.error('Error fetching server card:');
+        throw new TrackerUnavailableError('Tracker request failed');
     }
 }
 
@@ -172,9 +177,9 @@ export async function ask(question: String): Promise<string | null> {
         );
         const answer: string = response.data.answer;
 
-        return answer;
+        return typeof answer === 'string' ? answer : null;
     } catch (error: any) {
-        console.error('Error asking ai:', error.message);
+        console.error('Error asking ai:');
         return null;
     }
 }
@@ -195,37 +200,36 @@ export async function fetchGuildConfigs(): Promise<GuildConfig[] | null> {
 
         return response.data.data;
     } catch (error: any) {
-        console.error('Error fetching guild configs:', error.message);
+        console.error('Error fetching guild configs:');
         return null;
     }
 }
 
 export async function putGuildConfig(guildId: string, body: Record<string, unknown>): Promise<GuildConfig> {
-    const response: AxiosResponse<{ data: GuildConfig }> = await tracker.put(`/api/guilds/${guildId}`, body, apiKeyHeader);
+    const response: AxiosResponse<{ data: GuildConfig }> = await tracker.put(`/api/guilds/${pathSegment(guildId)}`, body, apiKeyHeader);
 
     return response.data.data;
 }
 
 export async function patchGuildConfig(guildId: string, body: Record<string, unknown>): Promise<void> {
-    await tracker.patch(`/api/guilds/${guildId}`, body, apiKeyHeader);
+    await tracker.patch(`/api/guilds/${pathSegment(guildId)}`, body, apiKeyHeader);
 }
 
 export async function deleteGuildConfig(guildId: string): Promise<void> {
-    await tracker.delete(`/api/guilds/${guildId}`, apiKeyHeader);
+    await tracker.delete(`/api/guilds/${pathSegment(guildId)}`, apiKeyHeader);
 }
 
 // Best-effort, it doesn't really matter if this fails
 export async function syncFollow(serverName: string, discordId: string, following: boolean): Promise<number | null> {
-    const url = `/api/servers/${serverName}/followers/${discordId}`;
-
     try {
+        const url = `/api/servers/${pathSegment(serverName)}/followers/${pathSegment(discordId)}`;
         const response: AxiosResponse<{ data: { followers: number } }> = following
             ? await tracker.put(url, {}, apiKeyHeader)
             : await tracker.delete(url, apiKeyHeader);
 
         return response.data.data.followers;
     } catch (error: any) {
-        console.error('Error syncing follow:', error.message);
+        console.error('Error syncing follow:');
         return null;
     }
 }

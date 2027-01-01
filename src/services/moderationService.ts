@@ -1,38 +1,22 @@
-import { Message, PermissionFlagsBits, TextChannel, ThreadChannel } from 'discord.js';
+import { Message, PermissionFlagsBits } from 'discord.js';
+import config from '../config.json';
+import { ModerationPolicy, shouldModerate } from './security';
+
+const policy = (config as { moderation?: ModerationPolicy }).moderation ?? {};
 
 export async function moderateMessage(message: Message): Promise<void> {
-    if (message.author.bot || !message.guild) return;
-
+    if (!message.guild || message.author.bot) return;
     const channel = message.channel;
-    if (
-        (channel instanceof TextChannel || channel instanceof ThreadChannel) &&
-        channel.name.startsWith('ticket-')
-    ) {
-        return;
-    }
-
-    if (message.member?.permissions.has(PermissionFlagsBits.Administrator)) return;
-
-    const inviteRegex = /(?:https?:\/\/)?(?:www\.)?discord(?:\.gg|\.io|\.me|\.li|\.com|\.net)\/[^\s]+/i;
-    const ipRegex = /\b(?:\d{1,3}\.){3}\d{1,3}\b/;
-
-    if (inviteRegex.test(message.content) || ipRegex.test(message.content)) {
-        await message.delete();
-        return;
-    }
-
-    const urls = message.content.match(/\bhttps?:\/\/\S+/gi);
-    if (urls) {
-        const allLinksAreClean: boolean = urls.every((url: string) => {
-            try {
-                return new URL(url).hostname.endsWith('mctracker.ir');
-            } catch {
-                return true;
-            }
-        });
-
-        if (!allLinksAreClean) {
-            await message.delete();
-        }
-    }
+    const parentChannelId = channel.isThread() ? channel.parentId : null;
+    const categoryId = channel.isThread() ? channel.parent?.parentId :
+        ('parentId' in channel ? channel.parentId : null);
+    if (shouldModerate({
+        content: message.content,
+        bot: message.author.bot,
+        inGuild: true,
+        administrator: message.member?.permissions.has(PermissionFlagsBits.Administrator) ?? false,
+        channelId: channel.id,
+        parentChannelId,
+        categoryId
+    }, policy)) await message.delete();
 }

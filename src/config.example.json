@@ -9,7 +9,6 @@
   "trackerApiUrl": "https://mctracker.ir",
   "trackerGuildId": "",
   "communityRoleId": "",
-
   "staffRoles": {
     "owner": "",
     "manager": "",
@@ -18,10 +17,8 @@
     "builder": "",
     "creator": ""
   },
-
   "trackerApiKey": "",
   "aiAnswerEnabled": false,
-
   "channels": {
     "membersCount": "",
     "votesCount": "",
@@ -39,14 +36,13 @@
     "honeypot": "",
     "staff": ""
   },
-
   "statsChannels": [],
-
   "bedrockStatsChannels": [],
-
   "topVotesChannels": [],
-
   "bedrockTopVotesChannels": [],
-
-  "hypixelApiKey": ""
+  "hypixelApiKey": "",
+  "moderation": {
+    "ticketChannelIds": [],
+    "ticketCategoryIds": []
+  }
 }

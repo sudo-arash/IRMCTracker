@@ -3,6 +3,7 @@ import { isAxiosError } from 'axios';
 import { ownerId, staffRoles, trackerGuildId } from '../config.json';
 import { tracker, apiKeyHeader } from './trackerService';
 import { fetchAllMembers } from './botService';
+import { safeDisplayRole, pathSegment } from './security';
 
 export type StaffRole = 'owner' | 'manager' | 'developer' | 'admin' | 'builder';
 
@@ -28,12 +29,12 @@ export async function getStaffServer(actorId: string): Promise<StaffServer> {
 }
 
 export async function addStaff(discordId: string, role: StaffRole, actorId: string): Promise<StaffChange> {
-  const response = await tracker.put(`/api/staff/${discordId}`, { role, actor: actorId }, apiKeyHeader);
+  const response = await tracker.put(`/api/staff/${pathSegment(discordId)}`, { role, actor: actorId }, apiKeyHeader);
   return response.data.data;
 }
 
 export async function removeStaff(discordId: string, actorId: string): Promise<StaffChange> {
-  const response = await tracker.delete(`/api/staff/${discordId}`, { ...apiKeyHeader, data: { actor: actorId } });
+  const response = await tracker.delete(`/api/staff/${pathSegment(discordId)}`, { ...apiKeyHeader, data: { actor: actorId } });
   return response.data.data;
 }
 
@@ -44,18 +45,20 @@ export function staffErrorCode(error: unknown): string | null {
 export const staffRoleName = (serverName: string) => `${serverName} Staff`.slice(0, 100);
 
 const findStaffRole = (guild: Guild, serverName: string): Role | undefined =>
-  guild.roles.cache.find(role => role.name === staffRoleName(serverName));
+  safeDisplayRole(guild.roles.cache.values(), staffRoleName(serverName), [guild.id, ...sharedRoleIds()]);
 
 const sharedRoleIds = () => [staffRoles.owner, staffRoles.manager, staffRoles.developer, staffRoles.admin, staffRoles.builder, staffRoles.creator].filter(Boolean);
 
 async function ensureStaffRole(guild: Guild, server: SyncState['top'][number]): Promise<void> {
   const color = server.color.toLowerCase();
+  if (!/^#[0-9a-f]{6}$/.test(color)) throw new Error('Invalid staff role color');
+  const colorValue = parseInt(color.slice(1), 16);
   let role = findStaffRole(guild, server.name);
 
   if (!role) {
-    role = await guild.roles.create({ name: staffRoleName(server.name), color, hoist: true, mentionable: true, reason: `Staff role for ${server.name}` });
+    role = await guild.roles.create({ name: staffRoleName(server.name), color: colorValue, hoist: true, mentionable: false, permissions: [], reason: `Staff role for ${server.name}` });
   } else if (role.hexColor !== color || !role.hoist) {
-    role = await role.edit({ color, hoist: true, reason: 'MCTracker staff sync' });
+    role = await role.edit({ color: colorValue, hoist: true, reason: 'MCTracker staff sync' });
   }
 
   const sharedTop = Math.max(0, ...sharedRoleIds().map(id => guild.roles.cache.get(id)?.position ?? 0));
@@ -235,6 +238,8 @@ export async function syncStaffRoles(client: Client): Promise<void> {
 
   for (const serverName of state.retired) {
     const role = findStaffRole(guild, serverName);
-    if (role) await role.delete('Server left the top').catch(error => console.error(`[staff] Failed to delete ${role.name}:`, error));
+    // Name matching alone cannot establish ownership of an existing role.
+    // Retired roles require manual deletion until persistent role IDs are available.
+    if (role) console.warn('[staff] Retired display role requires manual cleanup');
   }
 }
