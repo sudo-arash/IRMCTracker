@@ -4,6 +4,7 @@ import { ChartJSNodeCanvas } from "chartjs-node-canvas";
 import { getServers } from "./trackerService";
 import { getAverageColor } from 'fast-average-color-node';
 import fetch from 'node-fetch';
+import { isAllowedFaviconUrl } from './security';
 import fs from 'fs';
 import path from 'path';
 
@@ -31,7 +32,7 @@ async function getColorFromFavicon(faviconUrl: string, fallbackIndex: number): P
     
     try {
         const url = new URL(faviconUrl);
-        if (url.protocol !== 'https:' || url.username || url.password || !(url.hostname === 'mctracker.ir' || url.hostname.endsWith('.mctracker.ir'))) throw new Error('Untrusted favicon URL');
+        if (!isAllowedFaviconUrl(url.href)) throw new Error('Untrusted favicon URL');
         const response = await fetch(url.href, { timeout: 5000, size: 256 * 1024, redirect: 'error' });
         if (!response.ok) throw new Error('Failed to fetch favicon');
         
@@ -63,7 +64,7 @@ export async function drawPieChart(): Promise<string> {
 
     const totalPlayers = topServers.reduce((sum, s) => sum + s.players.online, 0);
 
-    const configuration: ChartConfiguration<'pie'> = {
+    const configuration: ChartConfiguration = {
         type: 'pie' as const,
         data: {
             labels: topServers.map(s => `${s.name} (${s.players.online} players)`),
